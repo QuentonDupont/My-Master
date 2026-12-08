@@ -1,0 +1,16 @@
+# Flows the scheduler must not start (core/scheduler.py: paused_flows / tick).
+#
+# Folder-first workflow, 8 Dec 2026 (board owner's decision): the work now lives in
+# task folders in ~/Claude-Brain and is done in Claude Code sessions. My-Master is
+# slimmed to a clerk: intake (new tickets), mirror (PESD1 follows PRDT), brain
+# (inbox files + task-folder statuses + dashboard), corpus (search index) and
+# housekeeping keep running. Everything below is paused, not deleted: remove a
+# name to switch it back on. A paused flow can still be run by hand:
+#   python -m flows run <name>
+paused:
+  - research       # weekly ticket research / outbox (44% failing, superseded by /pesd1-investigate)
+  - decisions      # approve/reject labels on proposals (proposals now handled in sessions)
+  - content        # Marketing & Onsite content tasks (1 task ever)
+  - confluence     # weekly Confluence export (failing, overdue)
+  - rules          # weekly rule proposals (rules.md untouched since 21 Sep)
+  - daily-report   # replaced by ~/Claude-Brain/dashboard.md and /brain-briefing
