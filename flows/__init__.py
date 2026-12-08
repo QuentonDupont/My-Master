@@ -18,7 +18,7 @@ import importlib
 from core.flow import Flow
 
 #: Module names under flows/, in the order `list` shows them.
-MODULES = ("intake", "decisions", "execute", "mirror", "research", "corpus",
+MODULES = ("intake", "decisions", "execute", "mirror", "brain", "research", "corpus",
            "content", "escalation", "report", "housekeeping", "retriage")
 
 

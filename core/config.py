@@ -23,6 +23,9 @@ LEDGER_DB = ROOT / "corpus" / "ledger.db"
 CORPUS_DB = ROOT / "corpus" / "corpus.db"
 CORRECTIONS = KNOWLEDGE_DIR / "corrections.jsonl"
 RULES_MD = KNOWLEDGE_DIR / "rules.md"
+#: Claude's task brain (Obsidian vault). The brain flow writes its 00-inbox/,
+#: work/**/README.md frontmatter and dashboard there — nothing else (8 Dec 2026).
+BRAIN_DIR = pathlib.Path(os.environ.get("CLAUDE_BRAIN_DIR", str(pathlib.Path.home() / "Claude-Brain")))
 
 _SECRET_HINTS = ("TOKEN", "KEY", "SECRET", "PASSWORD")
 _secrets: set[str] = set()

@@ -100,6 +100,19 @@ Do not query, write to, or reason about any other Jira project.
 
 ---
 
+## Folder-first workflow (board owner, 8 Dec 2026)
+
+The work now lives in task folders in Claude's brain (`~/Claude-Brain/work/<area>/<KEY>/`)
+and is done in Claude Code sessions (`/work <KEY>`). My-Master is slimmed to a **clerk**:
+- **Running:** intake, mirror, corpus, housekeeping, and the new **brain** flow, which writes
+  `00-inbox/<KEY>.md` for new PESD1 tickets, refreshes `jira_status` / `prdt_status` (and marks
+  `status: done` when the ticket closes) in task READMEs, and rebuilds the brain's dashboard.
+- **Paused** (not deleted) in `config/flows.yml`: research, decisions, content, confluence,
+  rules, daily-report. Remove a name there to switch it back on; `python -m flows run <name>`
+  still works by hand.
+- The brain flow declares the `brain` effect: it writes only those brain files, never Jira,
+  never Apollo/Henry. Invariants 1–9 are unchanged.
+
 ## Architecture
 
 Many single-purpose agents, chained into flows, each flow started by a trigger.
@@ -136,6 +149,7 @@ mirror, daily-report); manual runs are dry-run unless `--execute`.
 | decisions | every 5m, on `ticket.proposed` | read_decision_labels → apply_decisions → report_decisions |
 | execute | **human confirm only** | select_approved → execute_proposal (each) → summarise_execution |
 | mirror | every 5m, on `ticket.executed` | find_drift → mirror_parent_status → report_mirror |
+| brain | every 15m | find_new_tickets → write_inbox → fetch_task_statuses → write_task_statuses → build_dashboard |
 | research | every 15m | open_research → fetch_open_work → plan_tickets → build_outbox → write_review → flag_failed_tickets |
 | corpus | every 2h | export_pesd1 → export_prdt → build_index |
 | confluence | Mon 07:00 | export_confluence → build_index |

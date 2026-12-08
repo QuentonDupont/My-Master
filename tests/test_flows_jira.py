@@ -120,7 +120,9 @@ class DecisionsTests(unittest.TestCase):
                 with L.Ledger() as led:
                     proposed(led)
                 self.assertEqual(scheduler.due(DECISIONS, store), "event")
-            started = scheduler.tick(reg, launcher=lambda f, t: None)
+            # paused=set(): this tests event wake-up, not config/flows.yml (which
+            # pauses decisions since the 8 Dec folder-first switch)
+            started = scheduler.tick(reg, launcher=lambda f, t: None, paused=set())
             self.assertEqual(started, [{"flow": "decisions", "trigger": "event"}])
 
 
