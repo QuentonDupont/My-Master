@@ -2,13 +2,17 @@
 Every 15 minutes.
 
     find_new_tickets -> write_inbox -> fetch_task_statuses -> write_task_statuses
-        -> build_dashboard
+        -> archive_done_tasks -> clear_handled_inbox -> build_dashboard
 
 Folder-first workflow (board owner, 8 Dec 2026): the work lives in
 ~/Claude-Brain/work/<area>/<KEY>/ and is done in Claude Code sessions; My-Master
 is slimmed to a clerk. This flow reads Jira only and writes only the brain's
 00-inbox/ files, the jira_status / prdt_status / status fields of task READMEs,
 and the generated dashboard (effect `brain`). It never writes to Jira.
+18 Dec 2026 (board owner): it also keeps the vault tidy — a task folder that is done,
+whose ticket is closed and that has not changed for ARCHIVE_AFTER_DAYS moves to
+archive/YYYY-MM/work/<area>/, and an inbox file whose ticket has a folder or is closed
+moves to archive/YYYY-MM/inbox/. Moves only; nothing is deleted or overwritten.
 
 Context in (optional): reader, lookback_days.
 """
@@ -26,7 +30,10 @@ LOG = log.get("brain")
 
 #: Jira statuses that mean the ticket is finished. The task is marked done; a
 #: person still archives the folder.
-CLOSED = frozenset({"Live", "Done", "Closed", "Resolved", "Won't Do", "Cancelled", "Canceled"})
+CLOSED = frozenset({"Live", "Done", "Closed", "Resolved", "Won't Do", "Cancelled", "Canceled",
+                    "Closed - Won't Do"})
+#: Days a finished task folder stays in work/ (so it can still be re-opened) before archiving.
+ARCHIVE_AFTER_DAYS = 7
 
 
 def _reader(ctx):
@@ -68,7 +75,7 @@ def write_inbox(ctx):
 def fetch_task_statuses(ctx):
     """Current Jira status of every task folder's ticket and its PRDT clones."""
     tasks = brain.tasks()
-    keys = set()
+    keys = {p.stem for p in brain.inbox_files()}
     for t in tasks:
         if t.get("key"):
             keys.add(t["key"])
@@ -108,6 +115,44 @@ def write_task_statuses(ctx):
     ctx["tasks_updated"] = changed
 
 
+@agent("archive_done_tasks", BRAIN)
+def archive_done_tasks(ctx):
+    """Move finished folders (done + ticket closed + unchanged for ARCHIVE_AFTER_DAYS) to archive/."""
+    statuses = ctx.get("statuses") or {}
+    cutoff = dt.date.today() - dt.timedelta(days=ARCHIVE_AFTER_DAYS)
+    moved = []
+    for t in brain.tasks():
+        if t.get("status") != "done":
+            continue
+        key = t.get("key", "")
+        closed = statuses.get(key, t.get("jira_status", "")) in CLOSED
+        try:
+            updated = dt.date.fromisoformat((t.get("updated") or "")[:10])
+        except ValueError:
+            updated = dt.date.today()
+        if not closed or updated > cutoff:
+            continue
+        if ctx.execute and brain.archive_task(pathlib.Path(t["_path"])) is None:
+            continue  # an archived copy already exists: leave it for a person
+        moved.append(key)
+    ctx["archived"] = moved
+
+
+@agent("clear_handled_inbox", BRAIN)
+def clear_handled_inbox(ctx):
+    """Move inbox files whose ticket has a task folder or is closed to archive/<month>/inbox/."""
+    statuses = ctx.get("statuses") or {}
+    folders = brain.folder_keys()
+    cleared = []
+    for path in brain.inbox_files():
+        key = path.stem
+        if key in folders or statuses.get(key, "") in CLOSED:
+            if ctx.execute and brain.archive_inbox(path) is None:
+                continue
+            cleared.append(key)
+    ctx["inbox_cleared"] = cleared
+
+
 @agent("build_dashboard", BRAIN)
 def build_dashboard(ctx):
     """Rebuild dashboard.md + the generated block in open-items.md (the brain's own tool)."""
@@ -123,14 +168,17 @@ def build_dashboard(ctx):
         raise RuntimeError(f"build_dashboard failed: {out.stderr[-300:]}")
     ctx["dashboard"] = out.stdout.strip()
     LOG.info("brain.run", inbox=ctx.get("inbox_written"), updated=ctx.get("tasks_updated"),
+             archived=ctx.get("archived"), inbox_cleared=ctx.get("inbox_cleared"),
              dashboard=ctx["dashboard"])
 
 
 BRAIN_FLOW = Flow(
     "brain",
-    [find_new_tickets, write_inbox, fetch_task_statuses, write_task_statuses, build_dashboard],
+    [find_new_tickets, write_inbox, fetch_task_statuses, write_task_statuses,
+     archive_done_tasks, clear_handled_inbox, build_dashboard],
     triggers=[Every(900)],
-    doc="Clerk: new PESD1 tickets -> brain inbox; Jira statuses -> task folders; rebuild dashboard.",
+    doc="Clerk: new PESD1 tickets -> brain inbox; Jira statuses -> task folders; "
+        "archive finished folders + handled inbox files; rebuild dashboard.",
     live_when_scheduled=True,
     timeout_seconds=600,
 )

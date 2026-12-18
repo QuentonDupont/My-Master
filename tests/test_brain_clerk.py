@@ -129,5 +129,76 @@ class PausedFlowTests(unittest.TestCase):
             self.assertNotIn(keep, paused)
 
 
+class TidyTests(unittest.TestCase):
+    """18 Dec 2026: the clerk archives finished folders and handled inbox files."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self._tmp.name)
+        self._saved = config.BRAIN_DIR
+        config.BRAIN_DIR = self.root
+
+    def tearDown(self):
+        config.BRAIN_DIR = self._saved
+        self._tmp.cleanup()
+
+    def _task(self, key, status, jira, updated):
+        d = self.root / "work" / "pesd1" / key
+        d.mkdir(parents=True)
+        (d / "README.md").write_text(README.format(key=key, prdt="")
+                                     .replace('status: "waiting-dev"', f'status: "{status}"')
+                                     .replace('jira_status: "To Do"', f'jira_status: "{jira}"')
+                                     .replace('updated: "2026-12-01"', f'updated: "{updated}"'))
+        return d
+
+    def _inbox(self, key):
+        d = self.root / "00-inbox"
+        d.mkdir(exist_ok=True)
+        (d / f"{key}.md").write_text('---\ntype: "inbox"\n---\n')
+        return d / f"{key}.md"
+
+    def _run(self, reader, execute=True):
+        ctx = Context("brain", execute=execute, data={"reader": reader})
+        with sandbox(), fixture_boards():
+            BRAIN_FLOW.run(ctx)
+        return ctx
+
+    def test_done_closed_and_old_folder_is_archived(self):
+        today = __import__("datetime").date.today().isoformat()
+        old = self._task("PESD1-1", "done", "Live", "2026-11-01")
+        recent = self._task("PESD1-2", "done", "Live", today)
+        still_open = self._task("PESD1-3", "waiting-dev", "To Do", "2026-11-01")
+        ctx = self._run(FakeReader(statuses={"PESD1-1": "Live", "PESD1-2": "Live", "PESD1-3": "To Do"}))
+        self.assertEqual(ctx["archived"], ["PESD1-1"])
+        self.assertFalse(old.exists())
+        self.assertTrue(any((self.root / "archive").glob("*/work/pesd1/PESD1-1/README.md")))
+        self.assertTrue(recent.exists() and still_open.exists())
+
+    def test_archive_never_overwrites(self):
+        self._task("PESD1-1", "done", "Live", "2026-11-01")
+        month = __import__("datetime").date.today().strftime("%Y-%m")
+        (self.root / "archive" / month / "work" / "pesd1" / "PESD1-1").mkdir(parents=True)
+        ctx = self._run(FakeReader(statuses={"PESD1-1": "Live"}))
+        self.assertEqual(ctx["archived"], [])
+        self.assertTrue((self.root / "work" / "pesd1" / "PESD1-1").exists())
+
+    def test_handled_inbox_files_are_cleared(self):
+        self._task("PESD1-5", "waiting-dev", "To Do", "2026-12-01")
+        has_folder, closed, waiting = self._inbox("PESD1-5"), self._inbox("PESD1-6"), self._inbox("PESD1-7")
+        ctx = self._run(FakeReader(statuses={"PESD1-5": "To Do", "PESD1-6": "Live",
+                                             "PESD1-7": "Waiting Support"}))
+        self.assertEqual(sorted(ctx["inbox_cleared"]), ["PESD1-5", "PESD1-6"])
+        self.assertFalse(has_folder.exists() or closed.exists())
+        self.assertTrue(waiting.exists())
+        self.assertIn("PESD1-6", brain.known_keys())  # archived inbox file is still known
+
+    def test_dry_run_moves_nothing(self):
+        folder = self._task("PESD1-1", "done", "Live", "2026-11-01")
+        inbox = self._inbox("PESD1-6")
+        ctx = self._run(FakeReader(statuses={"PESD1-1": "Live", "PESD1-6": "Live"}), execute=False)
+        self.assertEqual((ctx["archived"], ctx["inbox_cleared"]), (["PESD1-1"], ["PESD1-6"]))
+        self.assertTrue(folder.exists() and inbox.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
