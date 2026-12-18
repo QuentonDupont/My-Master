@@ -50,6 +50,7 @@ from core import config  # noqa: E402
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 SCOPE = "https://mail.google.com/"
+SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly"
 PORT = 8765 + 17  # unlikely to collide with other local services
 
 
@@ -108,6 +109,9 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--client-id", default="")
     ap.add_argument("--client-secret", default="")
+    ap.add_argument("--sheets", action="store_true",
+                    help="mint a read-only Google Sheets token for the requester-email flow "
+                         "(writes FORM_SHEET_OAUTH_REFRESH_TOKEN) instead of the Gmail one")
     ap.add_argument("--email", default="",
                     help="defaults to REPORT_EMAIL_FROM in .env")
     args = ap.parse_args()
@@ -125,7 +129,8 @@ def main() -> int:
     redirect_uri = f"http://localhost:{PORT}/"
     url = AUTH_URL + "?" + urllib.parse.urlencode({
         "client_id": client_id, "redirect_uri": redirect_uri,
-        "response_type": "code", "scope": SCOPE,
+        "response_type": "code",
+        "scope": SHEETS_SCOPE if args.sheets else SCOPE,
         "access_type": "offline", "prompt": "consent",
     })
 
@@ -150,6 +155,13 @@ def main() -> int:
               "myaccount.google.com/permissions -> remove access for this "
               "app -> run this script again.", file=sys.stderr)
         return 1
+
+    if args.sheets:
+        _write_env({"GMAIL_OAUTH_CLIENT_ID": client_id, "GMAIL_OAUTH_CLIENT_SECRET": client_secret,
+                    "FORM_SHEET_OAUTH_REFRESH_TOKEN": refresh})
+        print(f"\nDone. Wrote FORM_SHEET_OAUTH_REFRESH_TOKEN to {ROOT / '.env'}.\n"
+              f"Test it:  python3 -m flows run requester-email")
+        return 0
 
     email = args.email or config.env("REPORT_EMAIL_FROM")
     to_write = {"GMAIL_OAUTH_CLIENT_ID": client_id,

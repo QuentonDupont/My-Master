@@ -17,8 +17,9 @@ that would break them cannot even be constructed:
 
   * an agent may declare `jira_write` only if it is one of the sanctioned
     write paths — `execute_proposal` (invariant 1), `mirror_parent_status`
-    (the status-mirroring exception) and `guard_automation_usage` (switches
-    [PM-Auto] automation rules off near the usage limit);
+    (the status-mirroring exception), `guard_automation_usage` (switches
+    [PM-Auto] automation rules off near the usage limit) and `write_requester_email`
+    (fills PESD1's empty Requester Email field from the issue-reporting form);
   * a flow containing `execute_proposal` must be Human-triggered only. Approval
     queues it; nothing runs it unattended.
 
@@ -48,10 +49,12 @@ EFFECTS = (READ, LOCAL, JIRA_WRITE, EMAIL, BRAIN)
 
 #: The only agents allowed to write to Jira. Invariant 1 and its exceptions.
 #: guard_automation_usage only ever switches [PM-Auto] automation rules OFF (30 Oct 2026).
+#: write_requester_email only fills PESD1's empty Requester Email field from the form (18 Dec 2026).
 SANCTIONED_JIRA_WRITERS = frozenset({"execute_proposal", "mirror_parent_status",
-                                     "guard_automation_usage"})
+                                     "guard_automation_usage", "write_requester_email"})
 #: Of those, the ones a scheduled flow may run unattended.
-UNATTENDED_JIRA_WRITERS = frozenset({"mirror_parent_status", "guard_automation_usage"})
+UNATTENDED_JIRA_WRITERS = frozenset({"mirror_parent_status", "guard_automation_usage",
+                                     "write_requester_email"})
 #: Agents that may only ever run under a Human trigger.
 HUMAN_ONLY = frozenset({"execute_proposal"})
 

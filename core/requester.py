@@ -221,6 +221,61 @@ def resolve(issue: dict, sheet: list[dict] | None = None) -> RequesterMatch:
     return RequesterMatch(None, "unknown", "unknown", {}, ["requester_unknown"])
 
 
+# -- the issue-reporting form (18 Dec 2026) -----------------------------------
+#: A form submission creates its ticket within seconds; 10 minutes is generous.
+FORM_WINDOW = dt.timedelta(minutes=10)
+
+
+def _norm_title(value: str) -> str:
+    return re.sub(r"\s+", " ", (value or "").strip().lower())
+
+
+def _form_email(row: dict) -> str | None:
+    m = EMAIL_RE.search(str(row.get("Email Address") or ""))
+    return m.group(0).lower() if m else None
+
+
+def match_form(issue: dict, rows: list[dict]) -> RequesterMatch:
+    """Who submitted the form that created this ticket.
+
+    high   - a response within FORM_WINDOW of the ticket's creation whose title equals the
+             ticket summary (or one starts with the other's first 60 characters), and all
+             such responses carry the same email.
+    medium - the title was edited in Jira, but exactly one response sits in the window and
+             its description resembles the ticket (TEXT_SIMILARITY). Shown, never written.
+    unknown otherwise. Never guesses.
+    """
+    fields = issue.get("fields", {}) or {}
+    created = _jira_created(fields.get("created") or "")
+    if not created or not rows:
+        return UNKNOWN
+    title = _norm_title(fields.get("summary") or "")
+    near = [r for r in rows
+            if r.get("_submitted") and abs(r["_submitted"] - created) <= FORM_WINDOW
+            and _form_email(r)]
+    exact = [r for r in near
+             if (t := _norm_title(r.get("Title", ""))) and
+             (t == title or title.startswith(t[:60]) or t.startswith(title[:60]))]
+    if exact:
+        emails = {_form_email(r) for r in exact}
+        if len(emails) == 1:
+            row = {k: v for k, v in exact[0].items() if k != "_submitted"}
+            row["_submitted"] = str(exact[0]["_submitted"])
+            return RequesterMatch(emails.pop(), "form", "high", row, [])
+        return RequesterMatch(None, "unknown", "unknown", {},
+                              ["requester_unknown", "requester_ambiguous"])
+    if len(near) == 1:
+        body = f"{fields.get('summary') or ''} {fields.get('description') or ''}"
+        row = near[0]
+        sim = text_similarity(body, f"{row.get('Title', '')} {row.get('Description', '')}")
+        if sim >= TEXT_SIMILARITY:
+            matched = {k: v for k, v in row.items() if k != "_submitted"}
+            matched["_submitted"] = str(row["_submitted"])
+            matched["_match"] = {"text_similarity": round(sim, 3)}
+            return RequesterMatch(_form_email(row), "form", "medium", matched, [])
+    return UNKNOWN
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m core.requester")
     ap.add_argument("ticket")

@@ -31,9 +31,10 @@ class RegistryTests(unittest.TestCase):
             for a in f.agents:
                 self.assertTrue(a.doc, f"{f.name}.{a.name} has no docstring")
 
-    def test_only_execute_mirror_and_automation_guard_write_to_jira(self):
+    def test_only_sanctioned_flows_write_to_jira(self):
+        # requester-email added 18 Dec 2026 (CLAUDE.md invariant 1, third exception).
         writers = {f.name for f in flows.registry().values() if "jira_write" in f.effects}
-        self.assertEqual(writers, {"execute", "mirror", "automation-guard"})
+        self.assertEqual(writers, {"execute", "mirror", "automation-guard", "requester-email"})
 
     def test_execute_is_human_only_and_refuses_unconfirmed_runs(self):
         ex = flows.get("execute")
