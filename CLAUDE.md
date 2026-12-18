@@ -56,6 +56,20 @@ Do not query, write to, or reason about any other Jira project.
    - it may only switch rules whose name starts "[PM-Auto]" to DISABLED —
      never enable, edit, create or delete a rule, and never touch an issue
    - a dry run (any manual run without `--execute`) only estimates
+   **Third exception, added 18 Dec 2026 by the board owner: the requester email**
+   (`flows/requester_email.py`, agent `write_requester_email`). The board owner asked:
+   "let us add a new flow where we add in the users email to the PESD1 tickets as
+   well ... you should be able to map the request by serching the jira ticket title
+   or description then find the users email there." The issue-reporting form files
+   every ticket under the owner's account, so the requester's email is only in the
+   form's response sheet. Every 30 minutes the flow matches each recent PESD1 ticket
+   to its form response and fills the email in. It is exactly this wide:
+   - the configured requester field (`customfield_10304`) on PESD1 tickets only —
+     never another field, never a comment, transition, clone or another project
+   - only while the field is empty; it never overwrites a value
+   - only `high` matches (same title, submitted within 10 minutes of creation, one
+     email); `medium` and `unknown` are reported for a person, never written
+   - a dry run (any manual run without `--execute`) only lists what it would write
    Everything else still goes through `execute_proposal`.
 2. **No writes to Apollo or Henry. Ever.** Read-only integrations only, and only
    after they are explicitly added in a later phase.
@@ -165,7 +179,7 @@ Leader — each owning many actions and chained by shell scripts.)
   scheduled flow raises one macOS alert until it succeeds again.
 
 The runtime enforces invariant 1 when a flow is defined, not when it runs:
-only `execute_proposal` and `mirror_parent_status` may declare `jira_write`, and
+only `execute_proposal`, `mirror_parent_status`, `guard_automation_usage` and `write_requester_email` may declare `jira_write`, and
 a flow containing `execute_proposal` cannot be given any trigger but `Human()`.
 Scheduled runs are dry-run unless the flow is `live_when_scheduled` (decisions,
 mirror, daily-report); manual runs are dry-run unless `--execute`.
@@ -177,6 +191,7 @@ mirror, daily-report); manual runs are dry-run unless `--execute`.
 | decisions | every 5m, on `ticket.proposed` | read_decision_labels → apply_decisions → report_decisions |
 | execute | **human confirm only** | select_approved → execute_proposal (each) → summarise_execution |
 | mirror | every 5m, on `ticket.executed` | find_drift → mirror_parent_status → report_mirror |
+| requester-email | every 30m | load_form_rows → find_tickets_missing_email → match_requesters → write_requester_email → report_requester_email |
 | brain | every 15m | find_new_tickets → write_inbox → fetch_task_statuses → write_task_statuses → build_dashboard |
 | research | every 15m | open_research → fetch_open_work → plan_tickets → build_outbox → write_review → flag_failed_tickets |
 | corpus | every 2h | export_pesd1 → export_prdt → build_index |
