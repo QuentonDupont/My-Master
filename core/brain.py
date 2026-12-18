@@ -6,9 +6,11 @@ in simple `key: "value"` frontmatter lines. This module only:
 
 * lists task folders and reads their frontmatter;
 * rewrites named frontmatter fields in place (never the body);
-* writes one `00-inbox/<KEY>.md` file per new ticket.
+* writes one `00-inbox/<KEY>.md` file per new ticket;
+* moves a finished task folder to `archive/YYYY-MM/work/<area>/`, and a handled inbox
+  file to `archive/YYYY-MM/inbox/` (board owner, 18 Dec 2026: keep the vault tidy).
 
-It never deletes, moves or touches any other file in the vault.
+It never deletes, never overwrites, and touches no other file in the vault.
 """
 from __future__ import annotations
 
@@ -96,7 +98,48 @@ def known_keys() -> set[str]:
     inbox = root() / "00-inbox"
     if inbox.is_dir():
         keys |= {p.stem for p in inbox.glob("*.md") if KEY.match(p.stem)}
+    archive = root() / "archive"
+    if archive.is_dir():  # inbox files already handled and archived
+        keys |= {p.stem for p in archive.glob("*/inbox/*.md") if KEY.match(p.stem)}
     return keys
+
+
+def inbox_files() -> list[pathlib.Path]:
+    inbox = root() / "00-inbox"
+    return sorted(p for p in inbox.glob("*.md") if KEY.match(p.stem)) if inbox.is_dir() else []
+
+
+def folder_keys() -> set[str]:
+    """Keys that have a task folder, open (work/) or archived (archive/)."""
+    keys: set[str] = set()
+    for sub in ("work", "archive"):
+        base = root() / sub
+        if base.is_dir():
+            keys |= {p.name for p in base.rglob("*") if p.is_dir() and KEY.match(p.name)}
+    return keys
+
+
+def _move(src: pathlib.Path, dest_dir: pathlib.Path) -> pathlib.Path | None:
+    """Move src into dest_dir; never overwrite (returns None when the target exists)."""
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    target = dest_dir / src.name
+    if target.exists():
+        return None
+    src.rename(target)
+    return target
+
+
+def archive_task(readme: pathlib.Path, month: str | None = None) -> pathlib.Path | None:
+    """work/<area>/<name>/ -> archive/<YYYY-MM>/work/<area>/<name>/."""
+    folder = readme.parent
+    area = folder.parent.name
+    month = month or dt.date.today().strftime("%Y-%m")
+    return _move(folder, root() / "archive" / month / "work" / area)
+
+
+def archive_inbox(path: pathlib.Path, month: str | None = None) -> pathlib.Path | None:
+    month = month or dt.date.today().strftime("%Y-%m")
+    return _move(path, root() / "archive" / month / "inbox")
 
 
 def write_inbox(issue: dict, base_url: str = "") -> pathlib.Path:
