@@ -22,11 +22,12 @@ MAX_WORKERS = 5
 
 
 def hash_of(issue: dict) -> str:
-    from agents.jira_leader.sources import comment_count
+    from agents.jira_leader.sources import own_comment_free_count
 
     f = issue.get("fields", {}) or {}
+    # Our own comments (RCAs, replies) are not new input: leave them out (18 Dec 2026).
     return ledger_mod.content_hash(f.get("summary") or "", f.get("description") or "",
-                                   comment_count(issue))
+                                   own_comment_free_count(issue))
 
 
 @agent("choose_analyst", READ)

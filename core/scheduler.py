@@ -245,13 +245,31 @@ def spawn(flow: Flow, trigger: str) -> None:
             stdin=subprocess.DEVNULL, start_new_session=True)
 
 
+def paused_flows() -> set[str]:
+    """Flows the board owner has paused in config/flows.yml (`paused: [name, ...]`).
+
+    Folder-first workflow, 8 Dec 2026: My-Master was slimmed to a clerk; the
+    flows it no longer needs are paused here, not deleted, so un-pausing is a
+    one-line config change. A paused flow is never started by the tick; it can
+    still be run by hand with `python -m flows run <name>`.
+    """
+    path = config.CONFIG_DIR / "flows.yml"
+    if not path.exists():
+        return set()
+    data = config.load_yaml(path) or {}
+    return {str(n) for n in (data.get("paused") or [])}
+
+
 def tick(registry: dict[str, Flow], *, launcher: Callable[[Flow, str], None] = spawn,
-         now: dt.datetime | None = None) -> list[dict]:
-    """Start every due flow that is not already running. Returns what started."""
+         now: dt.datetime | None = None, paused: set[str] | None = None) -> list[dict]:
+    """Start every due flow that is not already running or paused. Returns what started."""
     started: list[dict] = []
+    paused = paused_flows() if paused is None else paused
     with Store() as store:
         for flow in registry.values():
             if not flow.triggers or all(isinstance(t, Human) for t in flow.triggers):
+                continue
+            if flow.name in paused:
                 continue
             why = due(flow, store, now)
             if why is None:
@@ -272,12 +290,14 @@ def tick(registry: dict[str, Flow], *, launcher: Callable[[Flow, str], None] = s
 
 def status(registry: dict[str, Flow]) -> list[dict]:
     out = []
+    paused = paused_flows()
     with Store() as store:
         for flow in registry.values():
             last = store.last_run(flow.name)
             last_ok = store.last_run(flow.name, ok=True)
             out.append({
                 "flow": flow.name,
+                "paused": flow.name in paused,
                 "triggers": [t.describe() for t in flow.triggers] or ["sub-flow"],
                 "running": store.locked(flow),
                 "last_run": last and {"started": last["started"], "ok": bool(last["ok"])
