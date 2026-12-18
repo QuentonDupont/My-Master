@@ -5,6 +5,7 @@ the whole pipeline can run offline against tests/fixtures — same shape, no tok
 """
 from __future__ import annotations
 
+import functools
 import json
 from pathlib import Path
 
@@ -107,6 +108,33 @@ class FileTicketSource(TicketSource):
         raise KeyError(key)
 
 
-def comment_count(issue: dict) -> int:
-    return len(((issue.get("fields", {}) or {}).get("comment", {}) or {})
-               .get("comments", []) or [])
+def comment_count(issue: dict, ignore_account: str | None = None) -> int:
+    """Number of comments on the issue, leaving out those by `ignore_account`."""
+    comments = ((issue.get("fields", {}) or {}).get("comment", {}) or {}).get("comments", []) or []
+    if not ignore_account:
+        return len(comments)
+    return sum(1 for c in comments
+               if ((c or {}).get("author") or {}).get("accountId") != ignore_account)
+
+
+@functools.lru_cache(maxsize=1)
+def _own_account() -> str | None:
+    """The Jira account My-Master (and the Claude sessions) post with.
+
+    Its comments (internal RCAs, replies) are ours, not new input from the requester,
+    so they must not re-open a ticket for intake. JIRA_ACCOUNT_ID wins; otherwise ask
+    Jira once. None (offline, no token) means every comment counts, as before.
+    """
+    pinned = config.env("JIRA_ACCOUNT_ID")
+    if pinned:
+        return pinned
+    try:
+        return (JiraReadClient().myself() or {}).get("accountId") or None
+    except Exception as exc:  # offline or no token: fall back to counting everything
+        LOG.info("source.own_account_unknown", error=str(exc)[:200])
+        return None
+
+
+def own_comment_free_count(issue: dict) -> int:
+    """comment_count without our own account's comments (used for the content hash)."""
+    return comment_count(issue, ignore_account=_own_account())
