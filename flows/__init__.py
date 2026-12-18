@@ -20,7 +20,7 @@ from core.flow import Flow
 #: Module names under flows/, in the order `list` shows them.
 MODULES = ("intake", "decisions", "execute", "mirror", "brain", "research", "corpus",
            "content", "escalation", "report", "housekeeping", "retriage",
-           "investigate")
+           "investigate", "automation_guard")
 
 
 def registry() -> dict[str, Flow]:
