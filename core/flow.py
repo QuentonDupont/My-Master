@@ -43,7 +43,8 @@ READ = "read"            # reads Jira / corpus / files; writes nothing
 LOCAL = "local"          # writes the ledger, review/, knowledge/ or logs/ only
 JIRA_WRITE = "jira_write"
 EMAIL = "email"
-EFFECTS = (READ, LOCAL, JIRA_WRITE, EMAIL)
+BRAIN = "brain"          # writes ~/Claude-Brain inbox/task-folder frontmatter/dashboard only (8 Dec 2026)
+EFFECTS = (READ, LOCAL, JIRA_WRITE, EMAIL, BRAIN)
 
 #: The only agents allowed to write to Jira. Invariant 1 and its exceptions.
 #: guard_automation_usage only ever switches [PM-Auto] automation rules OFF (30 Oct 2026).

@@ -60,6 +60,23 @@ Do not query, write to, or reason about any other Jira project.
 2. **No writes to Apollo or Henry. Ever.** Read-only integrations only, and only
    after they are explicitly added in a later phase.
 
+   **Read-only database integration, added 12 Nov 2026 by the board owner: the
+   investigator** (`flows/investigate.py`, `agents/investigator/`). His words: "add an
+   investigative layer of intelligence where you search production database, apollo
+   platform, henry platform and all pomelo repos on how to locate the root cause of
+   issues, and provide a step by step fix". It is exactly this wide:
+   - reads spanky and henry through the read-only `lambda-read` login; every statement
+     must be a single SELECT/WITH/SHOW/DESCRIBE/EXPLAIN (`db.check_read_only`) and the
+     session is opened READ ONLY — three guards, any one enough
+   - only catalogued queries run (`<QUERIES_REPO>/catalog/*.sql`, `kind: read`), with
+     ids rendered by type — never free SQL built from ticket text
+   - a fix that changes data is a `kind: write` template rendered into the packet for a
+     person to run; the system never executes it
+   - writes nothing but its packet under `review/investigations/`; no Jira write
+   - money tickets (never-touch, invariant 3) get evidence only, never a fix
+   - every packet names the database it read; pre-production is a stale copy and is
+     never reported as the live state
+
    **One exception, added 21 Sep 2026 by the board owner: the Marketing &
    Onsite team** (`agents/marketing_onsite/`) sets up content in Apollo for web
    and app. Henry remains untouched, permanently and with no exception. The
@@ -111,6 +128,19 @@ Do not query, write to, or reason about any other Jira project.
 
 ---
 
+## Folder-first workflow (board owner, 8 Dec 2026)
+
+The work now lives in task folders in Claude's brain (`~/Claude-Brain/work/<area>/<KEY>/`)
+and is done in Claude Code sessions (`/work <KEY>`). My-Master is slimmed to a **clerk**:
+- **Running:** intake, mirror, corpus, housekeeping, and the new **brain** flow, which writes
+  `00-inbox/<KEY>.md` for new PESD1 tickets, refreshes `jira_status` / `prdt_status` (and marks
+  `status: done` when the ticket closes) in task READMEs, and rebuilds the brain's dashboard.
+- **Paused** (not deleted) in `config/flows.yml`: research, decisions, content, confluence,
+  rules, daily-report. Remove a name there to switch it back on; `python -m flows run <name>`
+  still works by hand.
+- The brain flow declares the `brain` effect: it writes only those brain files, never Jira,
+  never Apollo/Henry. Invariants 1–9 are unchanged.
+
 ## Architecture
 
 Many single-purpose agents, chained into flows, each flow started by a trigger.
@@ -147,6 +177,7 @@ mirror, daily-report); manual runs are dry-run unless `--execute`.
 | decisions | every 5m, on `ticket.proposed` | read_decision_labels → apply_decisions → report_decisions |
 | execute | **human confirm only** | select_approved → execute_proposal (each) → summarise_execution |
 | mirror | every 5m, on `ticket.executed` | find_drift → mirror_parent_status → report_mirror |
+| brain | every 15m | find_new_tickets → write_inbox → fetch_task_statuses → write_task_statuses → build_dashboard |
 | research | every 15m | open_research → fetch_open_work → plan_tickets → build_outbox → write_review → flag_failed_tickets |
 | corpus | every 2h | export_pesd1 → export_prdt → build_index |
 | confluence | Mon 07:00 | export_confluence → build_index |
@@ -157,6 +188,7 @@ mirror, daily-report); manual runs are dry-run unless `--execute`.
 | housekeeping | hourly | rotate_logs → prune_run_history |
 | automation-guard | hourly | estimate_automation_usage → guard_automation_usage (switches [PM-Auto] rules off at 90%) |
 | retriage | human (a rule changed) | load_for_retriage → claim_for_retriage → run_triage → record_retriage_correction |
+| investigate | human | load_investigation_tickets → extract_ids → match_playbooks → check_database (read-only) → search_code → write_investigations |
 
 `python -m flows list | show <flow> | run <flow> [--execute] [--confirm] | tick |
 status | runs`. The old module CLIs (`queue run`, `labels poll`, `batch execute`,
@@ -182,6 +214,7 @@ is a sub-flow. Never widen an agent to do a second thing — add a second agent.
   /chief_of_staff  brief, health, rules, daily report
   /marketing_onsite content tasks, surfaces, SOPs, change-plan drafting
   /digital_twin    personal Chief of Staff — read and draft only, reports to owner
+  /investigator    root cause + fix packets: ids, playbooks, read-only DB, code search
 /core
   flow.py        agents, flows, triggers — the runtime and its guardrails
   scheduler.py   the tick: what is due, locks, run history, alerts
